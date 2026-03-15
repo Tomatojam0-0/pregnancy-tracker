@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>孕期助手 - 健康记录</title>
+  <link href="https://cdn.jsdelivr.net/npm/vant@4/lib/index.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vant@4/lib/vant.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dayjs@1/dayjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f7f8fa; }
+    
+    .symptom-list-page { min-height: 100vh; background: #f7f8fa; padding-bottom: 80px; }
+    
+    /* Tab切换 */
+    .van-tabs__wrap { height: 44px; }
+    .van-tab--shrink { padding: 0 20px; }
+    
+    /* 日历区域 */
+    .calendar-section { background: #fff; padding-bottom: 16px; }
+    .month-nav { display: flex; justify-content: space-between; align-items: center; padding: 16px; }
+    .month-nav .van-icon { font-size: 20px; color: #666; padding: 8px; cursor: pointer; }
+    .month-nav .current-month { font-size: 18px; font-weight: 600; color: #333; }
+    
+    .calendar-wrap { padding: 0 12px; }
+    .week-header { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 8px; }
+    .week-header .week-day { text-align: center; font-size: 12px; color: #999; padding: 8px 0; }
+    
+    .date-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .date-cell {
+      aspect-ratio: 1; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; border-radius: 10px; position: relative; cursor: pointer;
+    }
+    .date-cell.other-month { opacity: 0.3; }
+    .date-cell.today { background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%); color: #fff; }
+    .date-cell.selected:not(.today) { background: #f0f0f0; }
+    .date-cell .date-number { font-size: 15px; font-weight: 500; }
+    .date-indicators { position: absolute; bottom: 2px; display: flex; gap: 3px; }
+    .indicator { width: 5px; height: 5px; border-radius: 50%; }
+    .indicator.record { background: #4ecdc4; }
+    .indicator.reminder { background: #ff9a9e; }
+    
+    /* 记录卡片 */
+    .day-records-card { background: #fff; margin: 12px; border-radius: 16px; padding: 16px; }
+    .records-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .records-header .date-title { font-size: 16px; font-weight: 600; color: #333; }
+    .records-header .record-count { font-size: 12px; color: #999; }
+    
+    .record-item { display: flex; align-items: center; padding: 12px 0; border-bottom: 1px solid #f5f5f5; }
+    .record-item:last-child { border-bottom: none; }
+    .record-icon { width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 18px; margin-right: 12px; }
+    .record-content { flex: 1; }
+    .record-content .record-title { font-size: 14px; color: #333; margin-bottom: 2px; }
+    .record-content .record-time { font-size: 12px; color: #999; }
+    .record-value { font-size: 14px; color: #666; font-weight: 500; margin-right: 8px; }
+    .delete-icon { font-size: 18px; color: #ccc; cursor: pointer; }
+    
+    /* 分析视图 */
+    .analysis-view { padding: 12px; }
+    .type-selector { background: #fff; margin-bottom: 12px; border-radius: 12px; overflow: hidden; }
+    
+    .chart-card { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+    .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .chart-header .chart-title { font-size: 16px; font-weight: 600; color: #333; }
+    .time-range { display: flex; gap: 8px; }
+    .range-item { padding: 4px 10px; border-radius: 12px; font-size: 12px; color: #666; background: #f5f5f5; cursor: pointer; }
+    .range-item.active { background: #ff9a9e; color: #fff; }
+    .chart-container { width: 100%; height: 200px; }
+    
+    .chart-stats { display: flex; justify-content: space-around; padding-top: 12px; border-top: 1px solid #f5f5f5; margin-top: 12px; }
+    .stat-item { text-align: center; }
+    .stat-item .stat-label { font-size: 12px; color: #999; display: block; margin-bottom: 4px; }
+    .stat-item .stat-value { font-size: 18px; font-weight: 600; color: #ff9a9e; }
+    
+    .stats-card { background: #fff; border-radius: 16px; padding: 16px; }
+    .stats-card .stats-header { font-size: 16px; font-weight: 600; color: #333; margin-bottom: 16px; }
+    .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .stat-box { text-align: center; padding: 12px; background: #f8f9fa; border-radius: 12px; }
+    .stat-box .stat-number { font-size: 24px; font-weight: bold; color: #ff9a9e; margin-bottom: 4px; }
+    .stat-box .stat-text { font-size: 12px; color: #666; }
+    
+    /* 弹窗 */
+    .popup-header { display: flex; justify-content: space-between; align-items: center; padding: 16px; border-bottom: 1px solid #f5f5f5; }
+    .popup-header .title { font-size: 16px; font-weight: 600; }
+    
+    .type-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 20px 16px; }
+    .type-item { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px 8px; background: #f8f9fa; border-radius: 12px; cursor: pointer; transition: all 0.2s; }
+    .type-item:active { background: #ff9a9e; }
+    .type-item:active .van-icon { color: #fff; }
+    .type-item:active span { color: #fff; }
+    .type-item .van-icon { font-size: 26px; color: #ff9a9e; margin-bottom: 8px; }
+    .type-item span { font-size: 12px; color: #666; }
+    
+    /* 表单弹窗 */
+    .form-popup .popup-content { padding: 16px; max-height: 60vh; overflow-y: auto; }
+    .form-field { margin-bottom: 16px; }
+    .form-field label { display: block; font-size: 14px; color: #666; margin-bottom: 8px; }
+    .form-field input { width: 100%; padding: 12px; border: 1px solid #e5e5e5; border-radius: 8px; font-size: 14px; }
+    .form-field input:focus { border-color: #ff9a9e; outline: none; }
+    .form-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+    .form-actions button { padding: 12px; border-radius: 8px; font-size: 14px; border: none; cursor: pointer; }
+    .form-actions .cancel-btn { background: #f5f5f5; color: #666; }
+    .form-actions .submit-btn { background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%); color: #fff; }
+    
+    /* 浮动按钮 */
+    .van-floating-bubble { background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%) !important; }
+    
+    /* 底部导航 */
+    .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; display: flex; justify-content: space-around; padding: 8px 0; box-shadow: 0 -2px 10px rgba(0,0,0,0.1); z-index: 100; }
+    .nav-item { display: flex; flex-direction: column; align-items: center; padding: 8px 16px; color: #999; text-decoration: none; }
+    .nav-item.active { color: #ff9a9e; }
+    .nav-item .van-icon { font-size: 22px; margin-bottom: 4px; }
+    .nav-item span { font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="symptom-list-page">
+      <!-- 顶部Tab切换 -->
+      <van-tabs v-model:active="activeTab" sticky shrink>
+        <van-tab title="日历记录" name="calendar"></van-tab>
+        <van-tab title="症状分析" name="analysis"></van-tab>
+      </van-tabs>
+      
+      <!-- 日历记录视图 -->
+      <div v-show="activeTab === 'calendar'" class="calendar-view">
+        <!-- 日历区域 -->
+        <div class="calendar-section">
+          <div class="month-nav">
+            <van-icon name="arrow-left" @click="prevMonth"></van-icon>
+            <span class="current-month" @click="showMonthPicker = true">{{ currentYear }}年{{ currentMonth }}月</span>
+            <van-icon name="arrow-right" @click="nextMonth"></van-icon>
+          </div>
+          
+          <div class="calendar-wrap">
+            <div class="week-header">
+              <span v-for="day in weekDays" :key="day" class="week-day">{{ day }}</span>
+            </div>
+            <div class="date-grid">
+              <div v-for="cell in calendarData" :key="cell.date"
+                class="date-cell"
+                :class="{ 
+                  'other-month': !cell.isCurrentMonth,
+                  'today': isToday(cell.date),
+                  'selected': selectedDate === cell.date,
+                  'has-record': hasRecord(cell.date),
+                  'has-reminder': hasReminder(cell.date)
+                }"
+                @click="selectDate(cell)">
+                <span class="date-number">{{ cell.day }}</span>
+                <div class="date-indicators">
+                  <span v-if="hasRecord(cell.date)" class="indicator record"></span>
+                  <span v-if="hasReminder(cell.date)" class="indicator reminder"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- 选中日期的记录 -->
+        <div class="day-records-card">
+          <div class="records-header">
+            <span class="date-title">{{ formatSelectedDate }}</span>
+            <span class="record-count">{{ selectedRecords.length }}条记录</span>
+          </div>
+          
+          <div class="records-list" v-if="selectedRecords.length > 0">
+            <div class="record-item" v-for="record in selectedRecords" :key="record.id">
+              <div class="record-icon" :style="{ background: getRecordColor(record.type) }">
+                <van-icon :name="getRecordIcon(record.type)"></van-icon>
+              </div>
+              <div class="record-content">
+                <div class="record-title">{{ getRecordTitle(record) }}</div>
+                <div class="record-time">{{ record.time }}</div>
+              </div>
+              <div class="record-value">{{ formatRecordValue(record) }}</div>
+              <van-icon name="delete-o" class="delete-icon" @click="deleteRecord(record.id)"></van-icon>
+            </div>
+          </div>
+          <van-empty v-else description="当天暂无记录" image-size="60"></van-empty>
+        </div>
+      </div>
+      
+      <!-- 症状分析视图 -->
+      <div v-show="activeTab === 'analysis'" class="analysis-view">
+        <!-- 症状类型选择 -->
+        <div class="type-selector">
+          <van-tabs v-model:active="selectedAnalysisType" shrink>
+            <van-tab v-for="type in analysisTypes" :key="type.value" :title="type.label" :name="type.value"></van-tab>
+          </van-tabs>
+        </div>
+        
+        <!-- 趋势图 -->
+        <div class="chart-card">
+          <div class="chart-header">
+            <span class="chart-title">{{ currentAnalysisLabel }}趋势</span>
+            <div class="time-range">
+              <span v-for="range in timeRanges" :key="range.value"
+                :class="['range-item', { active: selectedRange === range.value }]"
+                @click="selectedRange = range.value">
+                {{ range.label }}
+              </span>
+            </div>
+          </div>
+          <div class="chart-container" ref="trendChartRef" id="trendChart"></div>
+          <div class="chart-stats" v-if="trendStats">
+            <div class="stat-item">
+              <span class="stat-label">平均值</span>
+              <span class="stat-value">{{ trendStats.avg }}</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">最高值</span>
+              <span class="stat-value">{{ trendStats.max }}</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">最低值</span>
+              <span class="stat-value">{{ trendStats.min }}</span>
+            </div>
+          </div>
+        </div>
+        
+        <!-- 分布图 -->
+        <div class="chart-card">
+          <div class="chart-header">
+            <span class="chart-title">{{ currentAnalysisLabel }}分布</span>
+          </div>
+          <div class="chart-container" ref="distributionChartRef" id="distributionChart"></div>
+        </div>
+        
+        <!-- 记录统计 -->
+        <div class="stats-card">
+          <div class="stats-header">记录统计</div>
+          <div class="stats-grid">
+            <div class="stat-box">
+              <div class="stat-number">{{ totalRecords }}</div>
+              <div class="stat-text">总记录数</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-number">{{ recentRecords }}</div>
+              <div class="stat-text">近7天记录</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-number">{{ continuousDays }}</div>
+              <div class="stat-text">连续打卡天数</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 添加按钮 -->
+      <van-floating-bubble icon="plus" @click="showAddPopup = true"></van-floating-bubble>
+      
+      <!-- 添加记录弹窗 -->
+      <van-popup v-model:show="showAddPopup" position="bottom" round>
+        <div class="add-popup">
+          <div class="popup-header">
+            <span class="title">选择记录类型</span>
+            <van-icon name="cross" @click="showAddPopup = false"></van-icon>
+          </div>
+          <div class="type-list">
+            <div class="type-item" v-for="type in symptomTypes" :key="type.value" @click="addSymptom(type.value)">
+              <van-icon :name="type.icon"></van-icon>
+              <span>{{ type.label }}</span>
+            </div>
+          </div>
+        </div>
+      </van-popup>
+      
+      <!-- 添加记录表单弹窗 -->
+      <van-popup v-model:show="showFormPopup" position="bottom" round>
+        <div class="form-popup">
+          <div class="popup-header">
+            <span class="title">{{ currentSymptomLabel }}</span>
+            <van-icon name="cross" @click="showFormPopup = false"></van-icon>
+          </div>
+          <div class="popup-content">
+            <!-- 体重表单 -->
+            <div v-if="currentType === 'weight'">
+              <div class="form-field">
+                <label>体重 (kg)</label>
+                <input type="number" v-model="formData.value" placeholder="请输入体重" step="0.1">
+              </div>
+            </div>
+            
+            <!-- 血压表单 -->
+            <div v-else-if="currentType === 'bloodPressure'">
+              <div class="form-field">
+                <label>收缩压 (mmHg)</label>
+                <input type="number" v-model="formData.systolic" placeholder="请输入收缩压">
+              </div>
+              <div class="form-field">
+                <label>舒张压 (mmHg)</label>
+                <input type="number" v-model="formData.diastolic" placeholder="请输入舒张压">
+              </div>
+            </div>
+            
+            <!-- 血糖表单 -->
+            <div v-else-if="currentType === 'bloodSugar'">
+              <div class="form-field">
+                <label>血糖值 (mmol/L)</label>
+                <input type="number" v-model="formData.value" placeholder="请输入血糖值" step="0.1">
+              </div>
+              <div class="form-field">
+                <label>测量时间</label>
+                <van-radio-group v-model="formData.measureTime">
+                  <van-radio name="fasting">空腹</van-radio>
+                  <van-radio name="beforeMeal">餐前</van-radio>
+                  <van-radio name="afterMeal">餐后2小时</van-radio>
+                </van-radio-group>
+              </div>
+            </div>
+            
+            <!-- 胎动表单 -->
+            <div v-else-if="currentType === 'movement'">
+              <div class="form-field">
+                <label>胎动次数 (次/小时)</label>
+                <input type="number" v-model="formData.count" placeholder="请输入胎动次数">
+              </div>
+              <div class="form-field">
+                <label>胎动强度</label>
+                <van-radio-group v-model="formData.intensity">
+                  <van-radio name="mild">轻微</van-radio>
+                  <van-radio name="moderate">适中</van-radio>
+                  <van-radio name="strong">激烈</van-radio>
+                </van-radio-group>
+              </div>
+            </div>
+            
+            <!-- 心情表单 -->
+            <div v-else-if="currentType === 'mood'">
+              <div class="form-field">
+                <label>今天的心情</label>
+                <van-radio-group v-model="formData.mood">
+                  <van-radio name="开心">😊 开心</van-radio>
+                  <van-radio name="平静">😌 平静</van-radio>
+                  <van-radio name="疲惫">😫 疲惫</van-radio>
+                  <van-radio name="焦虑">😰 焦虑</van-radio>
+                  <van-radio name="难过">😢 难过</van-radio>
+                </van-radio-group>
+              </div>
+            </div>
+            
+            <!-- 其他症状 -->
+            <div v-else>
+              <div class="form-field">
+                <label>症状描述</label>
+                <van-field v-model="formData.note" type="textarea" placeholder="请描述您的症状" rows="3"></van-field>
+              </div>
+            </div>
+            
+            <div class="form-actions">
+              <button class="cancel-btn" @click="showFormPopup = false">取消</button>
+              <button class="submit-btn" @click="submitForm">确认</button>
+            </div>
+          </div>
+        </div>
+      </van-popup>
+      
+      <!-- 底部导航 -->
+      <div class="bottom-nav">
+        <a href="index.html" class="nav-item">
+          <van-icon name="wap-home-o"></van-icon>
+          <span>首页</span>
+        </a>
+        <a href="reminder.html" class="nav-item">
+          <van-icon name="bell"></van-icon>
+          <span>提醒</span>
+        </a>
+        <a href="symptom.html" class="nav-item active">
+          <van-icon name="calendar-o"></van-icon>
+          <span>记录</span>
+        </a>
+        <a href="settings.html" class="nav-item">
+          <van-icon name="setting-o"></van-icon>
+          <span>设置</span>
+        </a>
+      </div>
+    </div>
+  </div>
+  
+  <script>
+    const { createApp, ref, computed, watch, nextTick, onMounted } = Vue;
+    
+    const app = createApp({
+      setup() {
+        // Tab状态
+        const activeTab = ref('calendar');
+        
+        // 日历相关
+        const currentYear = ref(dayjs().year());
+        const currentMonth = ref(dayjs().month() + 1);
+        const selectedDate = ref(dayjs().format('YYYY-MM-DD'));
+        const showAddPopup = ref(false);
+        const showFormPopup = ref(false);
+        const currentType = ref('');
+        const formData = ref({});
+        
+        const weekDays = ['日', '一', '二', '三', '四', '五', '六'];
+        
+        // 分析相关
+        const selectedAnalysisType = ref('weight');
+        const selectedRange = ref('week');
+        let trendChart = null;
+        let distributionChart = null;
+        
+        const analysisTypes = [
+          { value: 'weight', label: '体重', unit: 'kg' },
+          { value: 'bloodPressure', label: '血压', unit: 'mmHg' },
+          { value: 'bloodSugar', label: '血糖', unit: 'mmol/L' },
+          { value: 'movement', label: '胎动', unit: '次' },
+          { value: 'mood', label: '心情', unit: '' }
+        ];
+        
+        const timeRanges = [
+          { value: 'week', label: '近7天' },
+          { value: 'month', label: '近30天' },
+          { value: 'all', label: '全部' }
+        ];
+        
+        const symptomTypes = [
+          { value: 'weight', label: '体重', icon: 'balance-o' },
+          { value: 'bloodPressure', label: '血压', icon: 'like-o' },
+          { value: 'bloodSugar', label: '血糖', icon: 'graph' },
+          { value: 'movement', label: '胎动', icon: 'smile-o' },
+          { value: 'contraction', label: '宫缩', icon: 'warning-o' },
+          { value: 'pain', label: '疼痛', icon: 'info-o' },
+          { value: 'stool', label: '大便', icon: 'edit' },
+          { value: 'mood', label: '心情', icon: 'smile-comment-o' },
+          { value: 'symptom', label: '其他', icon: 'notes-o' }
+        ];
+        
+        // 模拟记录数据
+        const records = ref([
+          { id: 1, type: 'weight', date: dayjs().format('YYYY-MM-DD'), time: '08:30', value: 62.5 },
+          { id: 2, type: 'bloodPressure', date: dayjs().format('YYYY-MM-DD'), time: '09:00', systolic: 118, diastolic: 78 },
+          { id: 3, type: 'movement', date: dayjs().format('YYYY-MM-DD'), time: '10:00', count: 5, intensity: 'moderate' },
+          { id: 4, type: 'mood', date: dayjs().format('YYYY-MM-DD'), time: '12:00', mood: '开心' },
+          { id: 5, type: 'weight', date: dayjs().subtract(1, 'day').format('YYYY-MM-DD'), time: '08:00', value: 62.3 },
+          { id: 6, type: 'bloodPressure', date: dayjs().subtract(1, 'day').format('YYYY-MM-DD'), time: '09:00', systolic: 120, diastolic: 80 },
+          { id: 7, type: 'weight', date: dayjs().subtract(2, 'day').format('YYYY-MM-DD'), time: '08:00', value: 62.1 },
+          { id: 8, type: 'movement', date: dayjs().subtract(2, 'day').format('YYYY-MM-DD'), time: '10:00', count: 6, intensity: 'strong' },
+          { id: 9, type: 'weight', date: dayjs().subtract(3, 'day').format('YYYY-MM-DD'), time: '08:00', value: 62.0 },
+          { id: 10, type: 'bloodSugar', date: dayjs().subtract(3, 'day').format('YYYY-MM-DD'), time: '07:30', value: 5.2, measureTime: 'fasting' },
+          { id: 11, type: 'weight', date: dayjs().subtract(4, 'day').format('YYYY-MM-DD'), time: '08:00', value: 61.8 },
+          { id: 12, type: 'bloodPressure', date: dayjs().subtract(4, 'day').format('YYYY-MM-DD'), time: '09:00', systolic: 115, diastolic: 75 },
+          { id: 13, type: 'weight', date: dayjs().subtract(5, 'day').format('YYYY-MM-DD'), time: '08:00', value: 61.5 },
+          { id: 14, type: 'mood', date: dayjs().subtract(5, 'day').format('YYYY-MM-DD'), time: '12:00', mood: '平静' },
+          { id: 15, type: 'weight', date: dayjs().subtract(6, 'day').format('YYYY-MM-DD'), time: '08:00', value: 61.3 },
+          { id: 16, type: 'movement', date: dayjs().subtract(6, 'day').format('YYYY-MM-DD'), time: '10:00', count: 4, intensity: 'mild' },
+        ]);
+        
+        // 日历数据
+        const calendarData = computed(() => {
+          const year = currentYear.value;
+          const month = currentMonth.value;
+          const firstDay = dayjs(`${year}-${month}-01`);
+          const lastDay = firstDay.endOf('month');
+          const startDay = firstDay.day();
+          const totalDays = lastDay.date();
+          
+          const result = [];
+          
+          // 上月日期
+          const prevMonth = firstDay.subtract(1, 'month');
+          const prevMonthDays = prevMonth.daysInMonth();
+          for (let i = startDay - 1; i >= 0; i--) {
+            const day = prevMonthDays - i;
+            const date = prevMonth.date(day).format('YYYY-MM-DD');
+            result.push({ day, date, isCurrentMonth: false });
+          }
+          
+          // 当月日期
+          for (let i = 1; i <= totalDays; i++) {
+            const date = firstDay.date(i).format('YYYY-MM-DD');
+            result.push({ day: i, date, isCurrentMonth: true });
+          }
+          
+          // 下月日期
+          const nextMonth = firstDay.add(1, 'month');
+          const remaining = 42 - result.length;
+          for (let i = 1; i <= remaining; i++) {
+            const date = nextMonth.date(i).format('YYYY-MM-DD');
+            result.push({ day: i, date, isCurrentMonth: false });
+          }
+          
+          return result;
+        });
+        
+        // 格式化选中日期
+        const formatSelectedDate = computed(() => {
+          if (!selectedDate.value) return '';
+          const d = dayjs(selectedDate.value);
+          return `${d.month() + 1}月${d.date()}日 周${weekDays[d.day()]}`;
+        });
+        
+        // 选中日期的记录
+        const selectedRecords = computed(() => {
+          return records.value
+            .filter(r => r.date === selectedDate.value)
+            .sort((a, b) => a.time.localeCompare(b.time));
+        });
+        
+        // 分析标题
+        const currentAnalysisLabel = computed(() => {
+          const type = analysisTypes.find(t => t.value === selectedAnalysisType.value);
+          return type?.label || '';
+        });
+        
+        // 趋势统计
+        const trendStats = computed(() => {
+          const data = getTrendData();
+          if (data.values.length === 0) return null;
+          
+          const avg = (data.values.reduce((a, b) => a + b, 0) / data.values.length).toFixed(1);
+          const max = Math.max(...data.values).toFixed(1);
+          const min = Math.min(...data.values).toFixed(1);
+          
+          return { avg, max, min };
+        });
+        
+        // 总记录数
+        const totalRecords = computed(() => records.value.length);
+        
+        // 近7天记录数
+        const recentRecords = computed(() => {
+          const weekAgo = dayjs().subtract(7, 'day');
+          return records.value.filter(r => dayjs(r.date).isAfter(weekAgo)).length;
+        });
+        
+        // 连续打卡天数
+        const continuousDays = computed(() => {
+          let count = 0;
+          let current = dayjs();
+          
+          while (true) {
+            const dateStr = current.format('YYYY-MM-DD');
+            const hasRecord = records.value.some(r => r.date === dateStr);
+            if (!hasRecord) break;
+            count++;
+            current = current.subtract(1, 'day');
+          }
+          
+          return count;
+        });
+        
+        // 当前症状标签
+        const currentSymptomLabel = computed(() => {
+          const type = symptomTypes.find(t => t.value === currentType.value);
+          return type ? `记录${type.label}` : '记录';
+        });
+        
+        // 是否是今天
+        const isToday = (date) => date === dayjs().format('YYYY-MM-DD');
+        
+        // 是否有记录
+        const hasRecord = (date) => records.value.some(r => r.date === date);
+        
+        // 是否有提醒
+        const hasReminder = (date) => {
+          // 模拟有提醒的日期
+          const reminderDates = [dayjs().add(2, 'day').format('YYYY-MM-DD'), dayjs().add(5, 'day').format('YYYY-MM-DD')];
+          return reminderDates.includes(date);
+        };
+        
+        // 获取记录颜色
+        const getRecordColor = (type) => {
+          const colors = {
+            weight: '#ff9a9e',
+            bloodPressure: '#ff6b6b',
+            bloodSugar: '#feca57',
+            movement: '#4ecdc4',
+            contraction: '#ff6b6b',
+            pain: '#ff9500',
+            stool: '#9b59b6',
+            mood: '#a29bfe'
+          };
+          return colors[type] || '#999';
+        };
+        
+        // 获取记录图标
+        const getRecordIcon = (type) => {
+          const icons = {
+            weight: 'balance-o',
+            bloodPressure: 'like-o',
+            bloodSugar: 'graph',
+            movement: 'smile-o',
+            contraction: 'warning-o',
+            pain: 'info-o',
+            stool: 'edit',
+            mood: 'smile-comment-o'
+          };
+          return icons[type] || 'records';
+        };
+        
+        // 获取记录标题
+        const getRecordTitle = (record) => {
+          const labels = {
+            weight: '体重记录',
+            bloodPressure: '血压记录',
+            bloodSugar: '血糖记录',
+            movement: '胎动记录',
+            contraction: '宫缩记录',
+            pain: '疼痛记录',
+            stool: '大便记录',
+            mood: '心情记录',
+            symptom: '症状记录'
+          };
+          return labels[record.type] || '记录';
+        };
+        
+        // 格式化记录值
+        const formatRecordValue = (record) => {
+          switch (record.type) {
+            case 'weight': return `${record.value}kg`;
+            case 'bloodPressure': return `${record.systolic}/${record.diastolic}`;
+            case 'bloodSugar': return `${record.value}mmol/L`;
+            case 'movement': return `${record.count}次`;
+            case 'mood': return record.mood;
+            default: return record.note || '';
+          }
+        };
+        
+        // 选择日期
+        const selectDate = (cell) => {
+          if (!cell.isCurrentMonth) {
+            const d = dayjs(cell.date);
+            currentYear.value = d.year();
+            currentMonth.value = d.month() + 1;
+          }
+          selectedDate.value = cell.date;
+        };
+        
+        // 上一月
+        const prevMonth = () => {
+          const d = dayjs(`${currentYear.value}-${currentMonth.value}-01`).subtract(1, 'month');
+          currentYear.value = d.year();
+          currentMonth.value = d.month() + 1;
+        };
+        
+        // 下一月
+        const nextMonth = () => {
+          const d = dayjs(`${currentYear.value}-${currentMonth.value}-01`).add(1, 'month');
+          currentYear.value = d.year();
+          currentMonth.value = d.month() + 1;
+        };
+        
+        // 添加记录 - 先关闭浮层，再打开表单
+        const addSymptom = (type) => {
+          currentType.value = type;
+          formData.value = {};
+          showAddPopup.value = false;
+          // 使用setTimeout确保浮层关闭动画完成
+          setTimeout(() => {
+            showFormPopup.value = true;
+          }, 200);
+        };
+        
+        // 删除记录
+        const deleteRecord = (id) => {
+          vant.showConfirmDialog({
+            title: '确认删除',
+            message: '删除后无法恢复，确定要删除这条记录吗？'
+          }).then(() => {
+            records.value = records.value.filter(r => r.id !== id);
+            vant.showToast('删除成功');
+          }).catch(() => {});
+        };
+        
+        // 提交表单
+        const submitForm = () => {
+          const newRecord = {
+            id: Date.now(),
+            type: currentType.value,
+            date: selectedDate.value || dayjs().format('YYYY-MM-DD'),
+            time: dayjs().format('HH:mm'),
+            ...formData.value
+          };
+          records.value.push(newRecord);
+          showFormPopup.value = false;
+          vant.showToast('记录成功');
+          
+          // 刷新图表
+          if (activeTab.value === 'analysis') {
+            nextTick(() => updateCharts());
+          }
+        };
+        
+        // 获取趋势数据
+        const getTrendData = () => {
+          const type = selectedAnalysisType.value;
+          let startDate = dayjs();
+          
+          if (selectedRange.value === 'week') {
+            startDate = startDate.subtract(7, 'day');
+          } else if (selectedRange.value === 'month') {
+            startDate = startDate.subtract(30, 'day');
+          } else {
+            startDate = startDate.subtract(90, 'day');
+          }
+          
+          const filteredRecords = records.value
+            .filter(r => r.type === type && dayjs(r.date).isAfter(startDate))
+            .sort((a, b) => a.date.localeCompare(b.date));
+          
+          const dates = [];
+          const values = [];
+          
+          filteredRecords.forEach(record => {
+            dates.push(record.date);
+            if (type === 'bloodPressure') {
+              values.push(record.systolic || 0);
+            } else if (type === 'movement') {
+              values.push(record.count || 0);
+            } else {
+              values.push(record.value || 0);
+            }
+          });
+          
+          return { dates, values };
+        };
+        
+        // 获取分布数据
+        const getDistributionData = () => {
+          const type = selectedAnalysisType.value;
+          const filteredRecords = records.value.filter(r => r.type === type);
+          
+          if (type === 'mood') {
+            const moodCount = {};
+            filteredRecords.forEach(r => {
+              const mood = r.mood || '未知';
+              moodCount[mood] = (moodCount[mood] || 0) + 1;
+            });
+            return Object.entries(moodCount).map(([name, value]) => ({ name, value }));
+          }
+          
+          // 数值分布
+          const values = filteredRecords.map(r => {
+            if (type === 'movement') return r.count || 0;
+            if (type === 'bloodPressure') return r.systolic || 0;
+            return r.value || 0;
+          });
+          
+          if (values.length === 0) return [];
+          
+          const min = Math.floor(Math.min(...values));
+          const max = Math.ceil(Math.max(...values));
+          const step = Math.ceil((max - min) / 5) || 1;
+          
+          const distribution = [];
+          for (let i = min; i <= max; i += step) {
+            const count = values.filter(v => v >= i && v < i + step).length;
+            if (count > 0) {
+              distribution.push({
+                name: `${i}-${i + step}`,
+                value: count
+              });
+            }
+          }
+          
+          return distribution;
+        };
+        
+        // 更新图表
+        const updateCharts = () => {
+          // 趋势图
+          const trendEl = document.getElementById('trendChart');
+          if (trendEl) {
+            if (!trendChart) {
+              trendChart = echarts.init(trendEl);
+            }
+            
+            const trendData = getTrendData();
+            const typeInfo = analysisTypes.find(t => t.value === selectedAnalysisType.value);
+            
+            trendChart.setOption({
+              tooltip: { trigger: 'axis' },
+              grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+              xAxis: {
+                type: 'category',
+                data: trendData.dates,
+                axisLabel: { formatter: (value) => dayjs(value).format('M/D') }
+              },
+              yAxis: { type: 'value', name: typeInfo?.unit || '' },
+              series: [{
+                data: trendData.values,
+                type: 'line',
+                smooth: true,
+                lineStyle: { color: '#ff9a9e', width: 3 },
+                areaStyle: {
+                  color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                    { offset: 0, color: 'rgba(255, 154, 158, 0.3)' },
+                    { offset: 1, color: 'rgba(255, 154, 158, 0.05)' }
+                  ])
+                },
+                itemStyle: { color: '#ff9a9e' }
+              }]
+            });
+          }
+          
+          // 分布图
+          const distEl = document.getElementById('distributionChart');
+          if (distEl) {
+            if (!distributionChart) {
+              distributionChart = echarts.init(distEl);
+            }
+            
+            const distData = getDistributionData();
+            
+            distributionChart.setOption({
+              tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
+              series: [{
+                type: 'pie',
+                radius: ['40%', '70%'],
+                avoidLabelOverlap: false,
+                itemStyle: { borderRadius: 10, borderColor: '#fff', borderWidth: 2 },
+                label: { show: true, formatter: '{b}\n{c}次' },
+                emphasis: { label: { show: true, fontSize: 14, fontWeight: 'bold' } },
+                data: distData.map((item, index) => ({
+                  ...item,
+                  itemStyle: { color: ['#ff9a9e', '#fecfef', '#4ecdc4', '#45b7d1', '#96ceb4'][index % 5] }
+                }))
+              }]
+            });
+          }
+        };
+        
+        // 监听分析类型和时间范围变化
+        watch([selectedAnalysisType, selectedRange, activeTab], () => {
+          if (activeTab.value === 'analysis') {
+            nextTick(() => updateCharts());
+          }
+        });
+        
+        // 初始化
+        onMounted(() => {
+          // 初始化图表
+          if (activeTab.value === 'analysis') {
+            nextTick(() => updateCharts());
+          }
+        });
+        
+        return {
+          activeTab,
+          currentYear,
+          currentMonth,
+          selectedDate,
+          showAddPopup,
+          showFormPopup,
+          currentType,
+          formData,
+          weekDays,
+          selectedAnalysisType,
+          selectedRange,
+          analysisTypes,
+          timeRanges,
+          symptomTypes,
+          calendarData,
+          formatSelectedDate,
+          selectedRecords,
+          currentAnalysisLabel,
+          trendStats,
+          totalRecords,
+          recentRecords,
+          continuousDays,
+          currentSymptomLabel,
+          isToday,
+          hasRecord,
+          hasReminder,
+          getRecordColor,
+          getRecordIcon,
+          getRecordTitle,
+          formatRecordValue,
+          selectDate,
+          prevMonth,
+          nextMonth,
+          addSymptom,
+          deleteRecord,
+          submitForm
+        };
+      }
+    });
+    
+    app.use(vant);
+    app.mount('#app');
+  </script>
+</body>
+</html>

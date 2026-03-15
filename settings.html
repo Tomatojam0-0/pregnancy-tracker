@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#ff9a9e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>设置 - 孕期助手</title>
+  <link rel="manifest" href="manifest.json">
+  <link href="https://cdn.jsdelivr.net/npm/vant@4/lib/index.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vant@4/lib/vant.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dayjs@1/dayjs.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f7f8fa; }
+    
+    .settings-page { min-height: 100vh; background: #f7f8fa; padding: 12px; padding-bottom: 70px; }
+    
+    .baby-name-hint { display: flex; align-items: center; gap: 6px; padding: 8px 16px; font-size: 12px; color: #999; }
+    .baby-name-hint .van-icon { color: #ffc107; }
+    
+    .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; display: flex; justify-content: space-around; padding: 8px 0; box-shadow: 0 -2px 10px rgba(0,0,0,0.1); z-index: 100; }
+    .nav-item { display: flex; flex-direction: column; align-items: center; padding: 8px 16px; color: #999; text-decoration: none; }
+    .nav-item.active { color: #ff9a9e; }
+    .nav-item .van-icon { font-size: 22px; margin-bottom: 4px; }
+    .nav-item span { font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="settings-page">
+      <!-- 孕期设置 -->
+      <van-cell-group inset title="孕期设置">
+        <van-cell title="预产期" :value="settings.dueDate || '未设置'" is-link @click="showDueDatePopup = true"></van-cell>
+        <van-cell title="末次月经日期" :value="settings.lastMenstrualDate || '未设置'" is-link @click="showLmpPopup = true"></van-cell>
+        <van-cell title="当前孕周" :value="pregnancyInfoText"></van-cell>
+      </van-cell-group>
+      
+      <!-- 个人信息 -->
+      <van-cell-group inset title="个人信息">
+        <van-field v-model="settings.userName" label="昵称" placeholder="请输入昵称" @blur="saveSettings"></van-field>
+        <van-field v-model="settings.babyName" label="宝宝昵称" placeholder="给宝宝取个可爱的名字吧" @blur="saveSettings">
+          <template #button><van-icon name="info-o"></van-icon></template>
+        </van-field>
+        <div class="baby-name-hint">
+          <van-icon name="star-o"></van-icon>
+          <span>设置后将在首页显示温馨提醒</span>
+        </div>
+      </van-cell-group>
+      
+      <!-- 数据管理 -->
+      <van-cell-group inset title="数据管理">
+        <van-cell title="导出数据" is-link @click="exportData"></van-cell>
+        <van-cell title="导入数据" is-link @click="importData"></van-cell>
+        <van-cell title="清除所有数据" is-link @click="clearAllData"></van-cell>
+      </van-cell-group>
+      
+      <!-- 关于 -->
+      <van-cell-group inset title="关于">
+        <van-cell title="版本" value="1.0.0"></van-cell>
+        <van-cell title="反馈建议" is-link @click="feedback"></van-cell>
+      </van-cell-group>
+      
+      <!-- 预产期选择 -->
+      <van-popup v-model:show="showDueDatePopup" position="bottom" round>
+        <van-date-picker v-model="selectedDueDate" title="选择预产期" :min-date="minDate" :max-date="maxDueDate" @confirm="onDueDateConfirm" @cancel="showDueDatePopup = false"></van-date-picker>
+      </van-popup>
+      
+      <!-- 末次月经选择 -->
+      <van-popup v-model:show="showLmpPopup" position="bottom" round>
+        <van-date-picker v-model="selectedLmp" title="选择末次月经日期" :min-date="minLmpDate" :max-date="maxLmpDate" @confirm="onLmpConfirm" @cancel="showLmpPopup = false"></van-date-picker>
+      </van-popup>
+      
+      <!-- 隐藏的文件输入 -->
+      <input type="file" ref="fileInput" accept=".json" style="display: none" @change="handleFileImport">
+    </div>
+    
+    <div class="bottom-nav">
+      <a href="index.html" class="nav-item">
+        <van-icon name="wap-home-o"></van-icon>
+        <span>首页</span>
+      </a>
+      <a href="reminder.html" class="nav-item">
+        <van-icon name="bell"></van-icon>
+        <span>提醒</span>
+      </a>
+      <a href="symptom.html" class="nav-item">
+        <van-icon name="calendar-o"></van-icon>
+        <span>记录</span>
+      </a>
+      <a href="settings.html" class="nav-item active">
+        <van-icon name="setting-o"></van-icon>
+        <span>设置</span>
+      </a>
+    </div>
+  </div>
+  
+  <script>
+    const { createApp, ref, reactive, computed, onMounted } = Vue;
+    
+    const app = createApp({
+      setup() {
+        const showDueDatePopup = ref(false);
+        const showLmpPopup = ref(false);
+        const fileInput = ref(null);
+        
+        const settings = reactive({
+          dueDate: '',
+          lastMenstrualDate: '',
+          userName: '',
+          babyName: ''
+        });
+        
+        const selectedDueDate = ref([dayjs().format('YYYY'), dayjs().format('MM'), dayjs().format('DD')]);
+        const selectedLmp = ref([dayjs().format('YYYY'), dayjs().format('MM'), dayjs().format('DD')]);
+        
+        const minDate = computed(() => new Date());
+        const maxDueDate = computed(() => dayjs().add(280, 'day').toDate());
+        const minLmpDate = computed(() => dayjs().subtract(280, 'day').toDate());
+        const maxLmpDate = computed(() => new Date());
+        
+        const pregnancyInfoText = computed(() => {
+          if (!settings.dueDate) return '未设置';
+          const due = dayjs(settings.dueDate);
+          const today = dayjs();
+          const diff = due.diff(today, 'day');
+          const week = Math.floor((280 - diff) / 7);
+          const day = (280 - diff) % 7;
+          return `${Math.max(0, week)}周+${Math.max(0, day)}天`;
+        });
+        
+        const onDueDateConfirm = ({ selectedValues }) => {
+          const date = `${selectedValues[0]}-${selectedValues[1]}-${selectedValues[2]}`;
+          settings.dueDate = date;
+          saveSettings();
+          showDueDatePopup.value = false;
+          vant.showToast('设置成功');
+        };
+        
+        const onLmpConfirm = ({ selectedValues }) => {
+          const date = `${selectedValues[0]}-${selectedValues[1]}-${selectedValues[2]}`;
+          settings.lastMenstrualDate = date;
+          // 自动计算预产期
+          settings.dueDate = dayjs(date).add(280, 'day').format('YYYY-MM-DD');
+          saveSettings();
+          showLmpPopup.value = false;
+          vant.showToast('设置成功');
+        };
+        
+        const saveSettings = () => {
+          localStorage.setItem('dueDate', settings.dueDate);
+          localStorage.setItem('lastMenstrualDate', settings.lastMenstrualDate);
+          localStorage.setItem('userName', settings.userName);
+          localStorage.setItem('babyName', settings.babyName);
+        };
+        
+        const exportData = () => {
+          const data = {
+            exportDate: new Date().toISOString(),
+            settings: { ...settings },
+            reminders: JSON.parse(localStorage.getItem('reminders') || '[]'),
+            symptoms: JSON.parse(localStorage.getItem('symptoms') || '[]')
+          };
+          
+          const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `pregnancy-tracker-backup-${dayjs().format('YYYY-MM-DD')}.json`;
+          a.click();
+          URL.revokeObjectURL(url);
+          vant.showToast('导出成功');
+        };
+        
+        const importData = () => {
+          fileInput.value?.click();
+        };
+        
+        const handleFileImport = async (event) => {
+          const file = event.target.files?.[0];
+          if (!file) return;
+          
+          try {
+            const text = await file.text();
+            const data = JSON.parse(text);
+            
+            await vant.showConfirmDialog({
+              title: '确认导入',
+              message: '导入将覆盖现有数据，是否继续？'
+            });
+            
+            if (data.settings) {
+              Object.assign(settings, data.settings);
+              saveSettings();
+            }
+            if (data.reminders) {
+              localStorage.setItem('reminders', JSON.stringify(data.reminders));
+            }
+            if (data.symptoms) {
+              localStorage.setItem('symptoms', JSON.stringify(data.symptoms));
+            }
+            
+            vant.showToast('导入成功');
+          } catch (error) {
+            vant.showToast('导入失败，请检查文件格式');
+          }
+          event.target.value = '';
+        };
+        
+        const clearAllData = async () => {
+          try {
+            await vant.showConfirmDialog({
+              title: '确认清除',
+              message: '清除后数据无法恢复，确定要清除所有数据吗？'
+            });
+            
+            localStorage.clear();
+            settings.dueDate = '';
+            settings.lastMenstrualDate = '';
+            settings.userName = '';
+            settings.babyName = '';
+            
+            vant.showToast('清除成功');
+          } catch {}
+        };
+        
+        const feedback = () => {
+          vant.showToast('感谢您的反馈');
+        };
+        
+        onMounted(() => {
+          settings.dueDate = localStorage.getItem('dueDate') || '';
+          settings.lastMenstrualDate = localStorage.getItem('lastMenstrualDate') || '';
+          settings.userName = localStorage.getItem('userName') || '';
+          settings.babyName = localStorage.getItem('babyName') || '';
+        });
+        
+        return {
+          showDueDatePopup, showLmpPopup, fileInput, settings,
+          selectedDueDate, selectedLmp, minDate, maxDueDate, minLmpDate, maxLmpDate,
+          pregnancyInfoText, onDueDateConfirm, onLmpConfirm, saveSettings,
+          exportData, importData, handleFileImport, clearAllData, feedback
+        };
+      }
+    });
+    
+    app.use(vant);
+    app.mount('#app');
+  </script>
+</body>
+</html>

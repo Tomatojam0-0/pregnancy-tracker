@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#ff9a9e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>提醒 - 孕期助手</title>
+  <link rel="manifest" href="manifest.json">
+  <link href="https://cdn.jsdelivr.net/npm/vant@4/lib/index.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vant@4/lib/vant.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dayjs@1/dayjs.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f7f8fa; }
+    
+    .reminder-list-page { min-height: 100vh; background: #f7f8fa; }
+    .reminder-content { padding: 12px; padding-bottom: 80px; }
+    
+    .reminder-group { margin-bottom: 16px; }
+    .date-header { display: flex; justify-content: space-between; align-items: center; padding: 8px 4px 12px; }
+    .date-header .date-label { font-size: 14px; font-weight: 600; color: #333; }
+    .date-header .date-count { font-size: 12px; color: #999; }
+    
+    .reminder-item { display: flex; align-items: center; background: #fff; padding: 16px; border-radius: 12px; margin-bottom: 8px; }
+    .reminder-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 24px; margin-right: 12px; }
+    .reminder-icon.medicine { background: #e8f5e9; color: #4caf50; }
+    .reminder-icon.checkup { background: #e3f2fd; color: #2196f3; }
+    .reminder-info { flex: 1; }
+    .reminder-info .reminder-title { font-size: 16px; color: #333; font-weight: 500; margin-bottom: 4px; }
+    .reminder-info .reminder-desc { display: flex; gap: 12px; font-size: 12px; color: #999; }
+    
+    .add-popup .popup-header { display: flex; justify-content: space-between; align-items: center; padding: 16px; border-bottom: 1px solid #f5f5f5; }
+    .add-popup .popup-header .title { font-size: 16px; font-weight: 600; }
+    
+    .form-content { padding: 16px; }
+    .form-field { margin-bottom: 16px; }
+    .form-field label { display: block; font-size: 14px; color: #666; margin-bottom: 8px; }
+    .form-field input, .form-field select { width: 100%; padding: 12px; border: 1px solid #e5e5e5; border-radius: 8px; font-size: 14px; }
+    .form-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+    .form-actions button { padding: 12px; border-radius: 8px; font-size: 14px; border: none; cursor: pointer; }
+    .form-actions .cancel-btn { background: #f5f5f5; color: #666; }
+    .form-actions .submit-btn { background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%); color: #fff; }
+    
+    .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; display: flex; justify-content: space-around; padding: 8px 0; box-shadow: 0 -2px 10px rgba(0,0,0,0.1); z-index: 100; }
+    .nav-item { display: flex; flex-direction: column; align-items: center; padding: 8px 16px; color: #999; text-decoration: none; }
+    .nav-item.active { color: #ff9a9e; }
+    .nav-item .van-icon { font-size: 22px; margin-bottom: 4px; }
+    .nav-item span { font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="reminder-list-page">
+      <van-tabs v-model:active="activeTab" sticky>
+        <van-tab title="全部" name="all"></van-tab>
+        <van-tab title="用药" name="medicine"></van-tab>
+        <van-tab title="产检" name="checkup"></van-tab>
+      </van-tabs>
+      
+      <div class="reminder-content">
+        <div v-if="groupedReminders.length > 0">
+          <div v-for="group in groupedReminders" :key="group.date" class="reminder-group">
+            <div class="date-header">
+              <span class="date-label">{{ group.label }}</span>
+              <span class="date-count">{{ group.reminders.length }}项</span>
+            </div>
+            <van-swipe-cell v-for="reminder in group.reminders" :key="reminder.id">
+              <div class="reminder-item" @click="editReminder(reminder)">
+                <div class="reminder-icon" :class="reminder.type">
+                  <van-icon :name="reminder.type === 'medicine' ? 'medic-record' : 'todo-list-o'"></van-icon>
+                </div>
+                <div class="reminder-info">
+                  <div class="reminder-title">{{ reminder.title }}</div>
+                  <div class="reminder-desc">
+                    <span class="time">{{ reminder.time }}</span>
+                    <span class="repeat">{{ getRepeatLabel(reminder.repeat) }}</span>
+                  </div>
+                </div>
+                <van-switch v-model="reminder.enabled" size="20" @click.stop @change="toggleReminder(reminder)"></van-switch>
+              </div>
+              <template #right>
+                <van-button square type="danger" text="删除" @click="deleteReminder(reminder.id)"></van-button>
+              </template>
+            </van-swipe-cell>
+          </div>
+        </div>
+        <van-empty v-else description="暂无提醒" image-size="100">
+          <van-button type="primary" round @click="showAddPopup = true">添加提醒</van-button>
+        </van-empty>
+      </div>
+      
+      <van-floating-bubble icon="plus" @click="showAddPopup = true"></van-floating-bubble>
+    </div>
+    
+    <!-- 添加提醒弹窗 -->
+    <van-popup v-model:show="showAddPopup" position="bottom" round>
+      <div class="add-popup">
+        <div class="popup-header">
+          <span class="title">{{ editingReminder ? '编辑提醒' : '添加提醒' }}</span>
+          <van-icon name="cross" @click="closePopup"></van-icon>
+        </div>
+        <div class="form-content">
+          <div class="form-field">
+            <label>提醒类型</label>
+            <van-radio-group v-model="formData.type">
+              <van-radio name="medicine">用药</van-radio>
+              <van-radio name="checkup">产检</van-radio>
+            </van-radio-group>
+          </div>
+          <div class="form-field">
+            <label>提醒标题</label>
+            <input type="text" v-model="formData.title" placeholder="请输入提醒标题">
+          </div>
+          <div class="form-field">
+            <label>提醒时间</label>
+            <input type="time" v-model="formData.time">
+          </div>
+          <div class="form-field">
+            <label>重复方式</label>
+            <van-radio-group v-model="formData.repeat">
+              <van-radio name="daily">每天</van-radio>
+              <van-radio name="weekly">每周</van-radio>
+              <van-radio name="once">仅一次</van-radio>
+            </van-radio-group>
+          </div>
+          <div class="form-field" v-if="formData.repeat === 'once'">
+            <label>选择日期</label>
+            <input type="date" v-model="formData.checkupDate">
+          </div>
+          <div class="form-actions">
+            <button class="cancel-btn" @click="closePopup">取消</button>
+            <button class="submit-btn" @click="saveReminder">保存</button>
+          </div>
+        </div>
+      </div>
+    </van-popup>
+    
+    <div class="bottom-nav">
+      <a href="index.html" class="nav-item">
+        <van-icon name="wap-home-o"></van-icon>
+        <span>首页</span>
+      </a>
+      <a href="reminder.html" class="nav-item active">
+        <van-icon name="bell"></van-icon>
+        <span>提醒</span>
+      </a>
+      <a href="symptom.html" class="nav-item">
+        <van-icon name="calendar-o"></van-icon>
+        <span>记录</span>
+      </a>
+      <a href="settings.html" class="nav-item">
+        <van-icon name="setting-o"></van-icon>
+        <span>设置</span>
+      </a>
+    </div>
+  </div>
+  
+  <script>
+    const { createApp, ref, computed, onMounted } = Vue;
+    
+    const app = createApp({
+      setup() {
+        const activeTab = ref('all');
+        const showAddPopup = ref(false);
+        const reminders = ref([]);
+        const editingReminder = ref(null);
+        const formData = ref({
+          type: 'medicine',
+          title: '',
+          time: '08:00',
+          repeat: 'daily',
+          checkupDate: '',
+          enabled: true
+        });
+        
+        const filteredReminders = computed(() => {
+          if (activeTab.value === 'all') return reminders.value;
+          return reminders.value.filter(r => r.type === activeTab.value);
+        });
+        
+        const groupedReminders = computed(() => {
+          const groups = {};
+          filteredReminders.value.forEach(reminder => {
+            let key = reminder.repeat === 'daily' ? 'daily' : 
+                      reminder.repeat === 'weekly' ? 'weekly' : 
+                      reminder.repeat === 'monthly' ? 'monthly' : reminder.checkupDate || 'other';
+            let label = reminder.repeat === 'daily' ? '每天' : 
+                        reminder.repeat === 'weekly' ? '每周' : 
+                        reminder.repeat === 'monthly' ? '每月' : reminder.checkupDate || '其他';
+            
+            if (!groups[key]) {
+              groups[key] = { date: key, label, reminders: [] };
+            }
+            groups[key].reminders.push(reminder);
+          });
+          return Object.values(groups);
+        });
+        
+        const getRepeatLabel = (repeat) => {
+          const labels = { daily: '每天', weekly: '每周', monthly: '每月', once: '仅一次' };
+          return labels[repeat] || repeat;
+        };
+        
+        const loadReminders = () => {
+          reminders.value = JSON.parse(localStorage.getItem('reminders') || '[]');
+        };
+        
+        const editReminder = (reminder) => {
+          editingReminder.value = reminder;
+          formData.value = { ...reminder };
+          showAddPopup.value = true;
+        };
+        
+        const closePopup = () => {
+          showAddPopup.value = false;
+          editingReminder.value = null;
+          formData.value = { type: 'medicine', title: '', time: '08:00', repeat: 'daily', checkupDate: '', enabled: true };
+        };
+        
+        const saveReminder = () => {
+          if (!formData.value.title) {
+            vant.showToast('请输入提醒标题');
+            return;
+          }
+          
+          if (editingReminder.value) {
+            const index = reminders.value.findIndex(r => r.id === editingReminder.value.id);
+            if (index > -1) {
+              reminders.value[index] = { ...formData.value, id: editingReminder.value.id };
+            }
+          } else {
+            reminders.value.push({ ...formData.value, id: Date.now() });
+          }
+          
+          localStorage.setItem('reminders', JSON.stringify(reminders.value));
+          closePopup();
+          vant.showToast('保存成功');
+        };
+        
+        const toggleReminder = (reminder) => {
+          localStorage.setItem('reminders', JSON.stringify(reminders.value));
+        };
+        
+        const deleteReminder = (id) => {
+          vant.showConfirmDialog({
+            title: '确认删除',
+            message: '删除后无法恢复，确定要删除这个提醒吗？'
+          }).then(() => {
+            reminders.value = reminders.value.filter(r => r.id !== id);
+            localStorage.setItem('reminders', JSON.stringify(reminders.value));
+            vant.showToast('删除成功');
+          }).catch(() => {});
+        };
+        
+        onMounted(() => loadReminders());
+        
+        return {
+          activeTab, showAddPopup, reminders, editingReminder, formData,
+          filteredReminders, groupedReminders,
+          getRepeatLabel, editReminder, closePopup, saveReminder, toggleReminder, deleteReminder
+        };
+      }
+    });
+    
+    app.use(vant);
+    app.mount('#app');
+  </script>
+</body>
+</html>
